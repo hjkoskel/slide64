@@ -1,0 +1,1354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slide64 Track Editor</title>
+<style>
+:root {
+  --bg: #16181d; --panel: #1f232b; --panel2: #272c36; --line: #363c48;
+  --text: #e6e8ec; --dim: #9aa3b2; --accent: #f2b544; --accent2: #4cc3e8;
+  --error: #ff6b6b; --warn: #f2b544; --ok: #6bd68f;
+  --cp: #ffe14d; --zone: #4cc3e8; --route: #e06cf0; --alt: #ff9a3c; --start: #6bd68f;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px;
+  padding: 4px 9px; cursor: pointer; }
+button:hover { border-color: var(--dim); }
+button.on { background: var(--accent); color: #1b1b1b; border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+input[type=text], input[type=number], select { background: var(--bg); border: 1px solid var(--line);
+  border-radius: 3px; padding: 3px 5px; }
+input[type=number] { width: 68px; }
+#panel select { max-width: 100%; }
+#app { display: grid; grid-template-rows: auto 1fr auto; height: 100%; }
+header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px;
+  background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 15px; margin: 0 10px 0 0; color: var(--accent); white-space: nowrap; }
+header .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+main { display: grid; grid-template-columns: 150px 1fr 350px; min-height: 0; }
+#tools { background: var(--panel); border-right: 1px solid var(--line); padding: 8px; display: flex;
+  flex-direction: column; gap: 5px; overflow-y: auto; }
+#tools button { text-align: left; }
+#tools h3, #panel h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--dim); margin: 10px 0 2px; }
+#tools label { display: flex; gap: 5px; align-items: center; color: var(--dim); }
+#stage { overflow: auto; padding: 14px; display: flex; }
+#stageInner { margin: auto; position: relative; }
+#view { display: block; image-rendering: pixelated; cursor: crosshair; outline: 1px solid var(--line); }
+#panel { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 8px 10px 20px; }
+#panel section { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+.row > span:first-child { color: var(--dim); min-width: 62px; }
+.list { max-height: 190px; overflow-y: auto; border: 1px solid var(--line); border-radius: 3px; margin: 4px 0; }
+.list div { padding: 2px 6px; cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list div:hover { background: var(--panel2); }
+.list div.sel { background: #3a3220; color: var(--accent); }
+.list .sw { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; margin-right: 4px;
+  border: 1px solid #000; }
+#chars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; margin-top: 4px; }
+#chars canvas { width: 100%; image-rendering: pixelated; border: 1px solid var(--line); cursor: pointer; display: block; }
+#chars canvas.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.swatches { display: flex; gap: 3px; flex-wrap: wrap; }
+.swatches button { width: 26px; height: 22px; padding: 0; border-radius: 3px; }
+.swatches button.on { box-shadow: 0 0 0 2px var(--accent); }
+.problems div { margin: 2px 0; }
+.problems .error { color: var(--error); }
+.problems .warn { color: var(--warn); }
+.problems .ok { color: var(--ok); }
+.hint { color: var(--dim); font-size: 12px; }
+.bits { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; margin: 4px 0; }
+.bits b { color: var(--dim); font-weight: normal; }
+.bits label { display: inline-flex; gap: 4px; align-items: center; margin-right: 8px; }
+footer { background: var(--panel); border-top: 1px solid var(--line); padding: 4px 10px; color: var(--dim);
+  display: flex; gap: 18px; white-space: nowrap; overflow: hidden; }
+#drop { position: fixed; inset: 0; background: rgba(242,181,68,.15); border: 3px dashed var(--accent);
+  display: none; align-items: center; justify-content: center; font-size: 22px; pointer-events: none; }
+kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; grid-template-rows: auto auto auto; overflow-y: auto; }
+  #tools { flex-direction: row; flex-wrap: wrap; border-right: 0; }
+  #panel { border-left: 0; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Slide64 Track Editor</h1>
+    <button id="bNew" title="Start an empty track">New</button>
+    <button id="bOpen" title="Open a C64 track (.trk) or an original Slicks 'n' Slide track (.SS, converted for the C64 as tools/trackconv does)">Open track…</button>
+    <select id="trackList" title="Tracks from tracks.txt: tracks64/ if edited, else data/ (when served over HTTP)" hidden><option value="">C64 tracks…</option></select>
+    <button id="bSave" title="Download this track as its own .trk file (Ctrl+S)">Download .trk</button>
+    <span class="sep"></span>
+    <button id="bChars" title="chars.prg: the character set shared by all tracks">chars.prg…</button>
+    <button id="bSprites" title="sprites.prg: the car sprites, for the start grid">sprites.prg…</button>
+    <button id="bGame" title="SLICKS.DAT and SLICKS.000 from the game folder: needed to import original tracks">Load game data…</button>
+    <span class="sep"></span>
+    <button id="bUndo" title="Ctrl+Z">Undo</button>
+    <button id="bRedo" title="Ctrl+Y">Redo</button>
+    <span class="sep"></span>
+    <label>Zoom <select id="zoom"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label>
+    <label>Snap <select id="snap"><option value="1">1 px</option><option value="2" selected>2</option><option>4</option><option>8</option></select></label>
+    <input type="file" id="fTrack" accept=".trk,.TRK,.ss,.SS" hidden>
+    <input type="file" id="fChars" accept=".prg" hidden>
+    <input type="file" id="fSprites" accept=".prg" hidden>
+    <input type="file" id="fGame" multiple hidden>
+  </header>
+  <main>
+    <aside id="tools">
+      <h3>Edit</h3>
+      <button data-mode="chars" title="1">1 Characters</button>
+      <button data-mode="colour" title="2">2 Cell colour</button>
+      <button data-mode="collision" title="3">3 Collision</button>
+      <button data-mode="checkpoints" title="4">4 Checkpoints</button>
+      <button data-mode="zones" title="5">5 AI zones</button>
+      <button data-mode="alternates" title="6">6 AI recovery</button>
+      <button data-mode="start" title="7">7 Start</button>
+      <h3>Brush</h3>
+      <label>Size <select id="brush"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      <h3>Show</h3>
+      <label><input type="checkbox" data-layer="display" checked> C64 screen</label>
+      <label title="The original track's scenery (after opening an .SS track)"><input type="checkbox" data-layer="original" id="showOriginal" disabled> Original</label>
+      <label><input type="checkbox" data-layer="collision"> Collision</label>
+      <label><select id="collLayer" style="width:100%"><option value="1">ground layer</option><option value="0">upper layer</option></select></label>
+      <label><input type="checkbox" data-layer="checkpoints" checked> Checkpoints</label>
+      <label><input type="checkbox" data-layer="zones" checked> AI zones</label>
+      <label><input type="checkbox" data-layer="alternates" checked> AI recovery</label>
+      <label><input type="checkbox" data-layer="start" checked> Start grid</label>
+      <label><input type="checkbox" data-layer="charGrid"> 8 px grid</label>
+      <label><input type="checkbox" data-layer="mapGrid"> 4 px grid</label>
+      <h3>Keys</h3>
+      <div class="hint"><kbd>Alt</kbd>+click pick<br><kbd>Shift</kbd>+drag fill box<br><kbd>[</kbd> <kbd>]</kbd> prev/next<br>
+        <kbd>Del</kbd> delete<br><kbd>Arrows</kbd> nudge<br><kbd>Esc</kbd> deselect<br><kbd>Ctrl+S</kbd> download</div>
+    </aside>
+    <div id="stage"><div id="stageInner"><canvas id="view"></canvas></div></div>
+    <aside id="panel">
+      <section id="secTrack"></section>
+      <section id="secMode"></section>
+      <section id="secProblems"></section>
+    </aside>
+  </main>
+  <footer><span id="stPos">–</span><span id="stHover"></span><span id="stMsg"></span></footer>
+</div>
+<div id="drop">Drop a .trk or .SS track, chars.prg, sprites.prg, SLICKS.DAT or SLICKS.000</div>
+
+<script>
+/* ======================================================================
+ * CODEC BEGIN — the C64 track format (tools/trackconv.c write_track(),
+ * src/track.c track_load()). Pure functions, also loaded by tests under Node.
+ * ==================================================================== */
+const Codec64 = (() => {
+  const LIMITS = { pairs: 64, checkpoints: 100, zones: 64, alternates: 100, chars: 192, nameLen: 16 };
+  const MAP_W = 80, MAP_H = 48, MAP = MAP_W * MAP_H, CELLS = 960;
+  /* info byte bits (src/track.h) */
+  const WALL = 0x80, L0_TOGROUND = 0x40, L0_FINISH = 0x20, L1_TODECK = 0x40, L1_HIDDEN = 0x20, CLASS = 0x0f;
+  /* Pepto PAL palette, as trackconv.c */
+  const PALETTE = [[0x00,0x00,0x00],[0xff,0xff,0xff],[0x68,0x37,0x2b],[0x70,0xa4,0xb2],
+    [0x6f,0x3d,0x86],[0x58,0x8d,0x43],[0x35,0x28,0x79],[0xb8,0xc7,0x6f],
+    [0x6f,0x4f,0x25],[0x43,0x39,0x00],[0x9a,0x67,0x59],[0x44,0x44,0x44],
+    [0x6c,0x6c,0x6c],[0x9a,0xd2,0x84],[0x6c,0x5e,0xb5],[0x95,0x95,0x95]];
+  const COLOUR_NAMES = ['black', 'white', 'red', 'cyan', 'purple', 'green', 'blue', 'yellow',
+    'orange', 'brown', 'light red', 'dark grey', 'grey', 'light green', 'light blue', 'light grey'];
+  /* Handling classes (trackconv surface_class, car.c tables). */
+  const CLASSES = ['road', 'surface 3 (80% speed)', 'surface 4 (fast)', 'surface 5 (75% speed)',
+    'surface 6 (fast)', 'ice', 'mud', 'jump 13', 'jump 14', 'finish line', 'oil (spin)', 'bump',
+    'class 12', 'class 13', 'class 14', 'class 15'];
+
+  /* RLE: control 0x00-0x7f = copy the next c+1 bytes; 0x80-0xff = repeat the
+   * next byte c-0x7e times. Byte-identical to trackconv.c rle(). */
+  function rle(src) {
+    const n = src.length, out = [];
+    let i = 0;
+    while (i < n) {
+      let run = 1;
+      while (i + run < n && run < 129 && src[i + run] === src[i]) run++;
+      if (run >= 2) { out.push(0x80 + run - 2, src[i]); i += run; }
+      else {
+        const start = i; let len = 0;
+        while (i < n && len < 128 && !(i + 1 < n && src[i + 1] === src[i])) { i++; len++; }
+        if (!len) { i++; len = 1; }
+        out.push(len - 1);
+        for (let k = 0; k < len; k++) out.push(src[start + k]);
+      }
+    }
+    return out;
+  }
+
+  function parseTrack(input) {
+    const b = input instanceof Uint8Array ? input : new Uint8Array(input);
+    let at = 0;
+    const u8 = (what) => { if (at >= b.length) throw new Error('File ends inside ' + what + '.'); return b[at++]; };
+    const u16 = (what) => u8(what) | (u8(what) << 8);
+    if (b.length < 7 || b[0] !== 0x53 || b[1] !== 0x36) throw new Error('Not a slide64 track (no "S6" signature).');
+    if (b[2] !== 1) throw new Error('Unknown track version ' + b[2] + ' (expected 1).');
+    at = 3;
+    const t = { colours: [u8('colours'), u8('colours'), u8('colours')], pairs: [] };
+    const np = u8('the pair table');
+    for (let i = 0; i < np; i++) t.pairs.push({ i0: u8('the pair table'), i1: u8('the pair table') });
+    t.start = { x: u16('the start'), y: u16('the start'), heading: u8('the start'), layer: u8('the start') };
+    let n = u8('the checkpoints');
+    t.checkpoints = [];
+    for (let i = 0; i < n; i++) t.checkpoints.push({ x1: u16('a checkpoint'), y1: u8('a checkpoint'), x2: u16('a checkpoint'), y2: u8('a checkpoint') });
+    n = u8('the AI zones');
+    t.zones = [];
+    for (let i = 0; i < n; i++) t.zones.push({ x1: u16('a zone'), y1: u8('a zone'), x2: u16('a zone'), y2: u8('a zone'), tx: u16('a zone'), ty: u8('a zone') });
+    n = u8('the recovery points');
+    t.alternates = [];
+    for (let i = 0; i < n; i++) t.alternates.push({ x: u16('a recovery point'), y: u8('a recovery point') });
+    const raw = new Uint8Array(MAP + 2 * CELLS);
+    let o = 0;
+    while (o < raw.length) {
+      const c = u8('the map and screen data');
+      if (c & 0x80) { const v = u8('the map and screen data'); for (let k = c - 0x7e; k > 0; k--) { if (o < raw.length) raw[o] = v; o++; } }
+      else for (let k = c + 1; k > 0; k--) { const v = u8('the map and screen data'); if (o < raw.length) raw[o] = v; o++; }
+    }
+    t.map = raw.slice(0, MAP);
+    t.screen = raw.slice(MAP, MAP + CELLS);
+    t.colour = raw.slice(MAP + CELLS);
+    t.trailing = b.slice(at);
+    return t;
+  }
+
+  function buildTrack(t) {
+    const out = [0x53, 0x36, 1];
+    const u8 = (v) => out.push(v & 255), u16 = (v) => out.push(v & 255, (v >> 8) & 255);
+    t.colours.forEach(u8);
+    u8(t.pairs.length);
+    for (const p of t.pairs) { u8(p.i0); u8(p.i1); }
+    u16(t.start.x); u16(t.start.y); u8(t.start.heading); u8(t.start.layer);
+    u8(t.checkpoints.length);
+    for (const c of t.checkpoints) { u16(c.x1); u8(c.y1); u16(c.x2); u8(c.y2); }
+    u8(t.zones.length);
+    for (const z of t.zones) { u16(z.x1); u8(z.y1); u16(z.x2); u8(z.y2); u16(z.tx); u8(z.ty); }
+    u8(t.alternates.length);
+    for (const a of t.alternates) { u16(a.x); u8(a.y); }
+    const raw = new Uint8Array(MAP + 2 * CELLS);
+    raw.set(t.map, 0); raw.set(t.screen, MAP); raw.set(t.colour, MAP + CELLS);
+    for (const v of rle(raw)) out.push(v);
+    if (t.trailing) for (const v of t.trailing) out.push(v);
+    return Uint8Array.from(out);
+  }
+
+  /* A blank track: ground road everywhere, a wall frame, char 0. */
+  function newTrack() {
+    const t = { colours: [5, 11, 12], pairs: [{ i0: 0x40, i1: 0x00 }, { i0: 0x40, i1: 0x80 }, { i0: 0x40, i1: 0x09 }],
+      start: { x: 40, y: 96, heading: 192, layer: 1 }, checkpoints: [], zones: [], alternates: [],
+      map: new Uint8Array(MAP), screen: new Uint8Array(CELLS), colour: new Uint8Array(CELLS).fill(8 | 5),
+      trailing: new Uint8Array(0) };
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++)
+      if (x === 0 || y === 0 || x === MAP_W - 1 || y >= 47) t.map[y * MAP_W + x] = 1;
+    return t;
+  }
+
+  /* chars.prg: load address $E000, 192 x 8 bytes. sprites.prg: $C400, 33 x 64. */
+  function parseChars(b) {
+    if (b.length < 2 + 8 || b[0] !== 0x00 || b[1] !== 0xe0) throw new Error('Not chars.prg (load address must be $E000).');
+    const c = new Uint8Array(256 * 8); c.set(b.subarray(2, Math.min(b.length, 2 + 256 * 8))); return c;
+  }
+  function parseSprites(b) {
+    if (b.length < 2 + 32 * 64 || b[0] !== 0x00 || b[1] !== 0xc4) throw new Error('Not sprites.prg (load address must be $C400, 32 sprites).');
+    return b.slice(2, 2 + 33 * 64);
+  }
+
+  /* The info byte a car on `layer` (0 upper, 1 ground) reads at pixel x, y. */
+  function infoAt(t, x, y, layer) {
+    if (x < 0 || y < 0 || x >= 320 || y >= 190) return WALL;
+    const p = t.pairs[t.map[(y >> 2) * MAP_W + (x >> 2)]];
+    if (!p) return WALL;
+    return layer ? p.i1 : p.i0;
+  }
+
+  /* Start grid as car_start(): 2x2 around the start point, ~4.3 px. */
+  const sintab = (i) => Math.round(Math.sin((i & 255) * Math.PI * 2 / 256) * 127);
+  function gridSlots(s) {
+    const co = sintab(s.heading + 64), si = sintab(s.heading), out = [];
+    const side = [1, -1, 1, -1], ahead = [1, 1, -1, -1];
+    for (let k = 0; k < 4; k++) {
+      const sd = side[k] * 2, f = ahead[k] * 2;
+      out.push({ x: s.x + Math.floor((f * co - sd * si) * 69 / 64) / 64, y: s.y + Math.floor((f * si + sd * co) * 69 / 64) / 64 });
+    }
+    return out;
+  }
+
+  function validate(t, size, baseSize) {
+    const out = [];
+    const err = (m) => out.push(['error', m]), warn = (m) => out.push(['warn', m]), info = (m) => out.push(['info', m]);
+    if (!t.pairs.length) err('The pair table is empty.');
+    if (t.pairs.length > LIMITS.pairs) err('More than ' + LIMITS.pairs + ' collision pairs; the game refuses the track.');
+    let badMap = 0; for (const v of t.map) if (v >= t.pairs.length) badMap++;
+    if (badMap) err(badMap + ' collision cell(s) use a pair that does not exist (they act as walls in the editor, garbage in the game).');
+    if (t.checkpoints.length > LIMITS.checkpoints) err('More than ' + LIMITS.checkpoints + ' checkpoints.');
+    if (t.zones.length > LIMITS.zones) err('More than ' + LIMITS.zones + ' AI zones.');
+    if (t.alternates.length > LIMITS.alternates) err('More than ' + LIMITS.alternates + ' AI recovery points.');
+    if (t.start.x >= 320 || t.start.y >= 190) err('Start position is outside the 320×190 play area.');
+    else if (infoAt(t, t.start.x, t.start.y, t.start.layer ? 1 : 0) & WALL) warn('Start position is on a wall of its layer.');
+    if (t.start.layer > 1) warn('Start layer ' + t.start.layer + ' is not 0 (upper) or 1 (ground).');
+    let font = 0, hires = 0;
+    for (let i = 0; i < 960; i++) { if (t.screen[i] >= LIMITS.chars) font++; if (!(t.colour[i] & 8)) hires++; }
+    if (font) warn(font + ' screen cell(s) use characters 192–255, which hold the font (letters).');
+    if (hires) warn(hires + ' cell(s) are in hires mode (colour RAM bit 3 clear).');
+    let finish = false;
+    for (const v of t.map) { const p = t.pairs[v]; if (p && ((p.i0 & L0_FINISH) || (p.i0 & CLASS) === 9 || (p.i1 & CLASS) === 9)) { finish = true; break; } }
+    if (!finish) warn('No finish line in the collision map: no lap can be completed.');
+    if (!t.checkpoints.length) warn('No checkpoints: every pass over the finish line counts as a lap.');
+    if (!t.zones.length) warn('No AI zones: computer cars have no route.');
+    t.checkpoints.forEach((c, i) => {
+      if (c.x1 > c.x2 || c.y1 > c.y2) warn('Checkpoint ' + (i + 1) + ' has reversed corners and never matches.');
+      if (c.x2 >= 512) warn('Checkpoint ' + (i + 1) + ' reaches past x 511; the game compares x / 2 as a byte.');
+    });
+    t.zones.forEach((z, i) => {
+      if (z.x1 > z.x2 || z.y1 > z.y2) warn('AI zone ' + (i + 1) + ' has reversed corners and never matches.');
+      if ((infoAt(t, z.tx, z.ty, 0) & WALL) && (infoAt(t, z.tx, z.ty, 1) & WALL)) warn('AI zone ' + (i + 1) + "'s target is on a wall on both layers.");
+    });
+    const blocks = Math.ceil(size / 254);
+    info(size + ' bytes = ' + blocks + ' disk block' + (blocks === 1 ? '' : 's') +
+      (baseSize ? ' (' + (size >= baseSize ? '+' : '') + (size - baseSize) + ' bytes against the opened file)' : '') + '.');
+    return out;
+  }
+
+  /* ------------------------------------------------------------------
+   * Original track import: the same steps as tools/trackconv.c build(),
+   * exact_pattern-free pass 2 and write_track(), with the scene built as
+   * the Linux port's track_scene.c (slicks_build_track_visuals and
+   * slicks_build_track_masks). Inputs: the .SS file, SLICKS.DAT, SLICKS.000
+   * (race palette peli.@p and the masks resource) and chars.prg.
+   * ---------------------------------------------------------------- */
+  const SPRITE_COUNT = 110;
+  const be16 = (b, i) => (b[i] << 8) | b[i + 1];
+
+  /* DAT image list (track_scene.c decode_dat_image_sequence). */
+  function decodeImages(src, count) {
+    const out = []; let at = 0;
+    for (let n = 0; n < count; n++) {
+      if (at + 3 > src.length) throw new Error('Image data ends at image ' + n + '.');
+      const format = src[at++]; let w = src[at++]; const h = src[at++];
+      if (format > 3) throw new Error('Image ' + n + ' has unknown format ' + format + '.');
+      w |= (format & 1) << 8;
+      if (!w || !h) throw new Error('Image ' + n + ' is empty.');
+      const px = new Uint8Array(w * h);
+      if (format & 2) {
+        const esc = src[at++]; let p = 0;
+        while (p < px.length) {
+          if (at >= src.length) throw new Error('Image ' + n + ' is truncated.');
+          let v = src[at++], c = 1;
+          if (v === esc) { c = src[at++]; if (!c) c = 1; else v = src[at++]; }
+          while (c-- && p < px.length) px[p++] = v;
+        }
+      } else {
+        if (at + px.length > src.length) throw new Error('Image ' + n + ' is truncated.');
+        px.set(src.subarray(at, at + px.length)); at += px.length;
+      }
+      out.push({ w, h, px });
+    }
+    return out;
+  }
+  /* SLICKS.000: "MF\x1a", count, 19-byte entries (16-byte name, 24-bit offset). */
+  function archiveResource(arc, name) {
+    if (arc[0] !== 0x4d || arc[1] !== 0x46 || arc[2] !== 0x1a) throw new Error('Not a SLICKS.000 archive.');
+    const count = be16(arc, 3);
+    for (let i = 0; i < count; i++) {
+      const e = 5 + i * 19;
+      let entry = ''; for (let k = 0; k < 16 && arc[e + k]; k++) entry += String.fromCharCode(arc[e + k]);
+      if (entry !== name) continue;
+      const start = (arc[e + 16] << 16) | (arc[e + 17] << 8) | arc[e + 18];
+      const end = i + 1 < count ? (arc[e + 35] << 16) | (arc[e + 36] << 8) | arc[e + 37] : arc.length;
+      if (end > start) return arc.slice(start, end);
+    }
+    return null;
+  }
+  /* Game data for imports: scenery images, mask images, 6-bit palette. */
+  function prepareGameData(dat, arc) {
+    const pal = archiveResource(arc, 'peli.@p'), masks = archiveResource(arc, 'masks');
+    if (!pal || pal.length < 768) throw new Error('SLICKS.000 has no race palette (peli.@p).');
+    if (!masks) throw new Error('SLICKS.000 has no masks resource.');
+    return { images: decodeImages(dat, SPRITE_COUNT), masks: decodeImages(masks, SPRITE_COUNT), pal6: pal.slice(0, 768) };
+  }
+
+  /* The .SS fields the conversion uses (track_scene.c build_track_scene). */
+  function parseOriginal(b) {
+    if (b.length < 6 || b[4] !== 0x7e || b[5] !== 2) throw new Error('Not a version-2 Slicks track (.SS).');
+    let at = 6 + 0x165 + 15;
+    if (at > b.length) throw new Error('The track file is too short.');
+    for (let k = 0; k < 2; k++) { while (at < b.length && b[at]) at++; if (at >= b.length) throw new Error('A track string is not terminated.'); at++; }
+    at += 8;
+    const need = (n) => { if (at + n > b.length) throw new Error('The track file ends early.'); };
+    need(2); let n = be16(b, at); at += 2; need(n * 5);
+    const objects = [];
+    for (let i = 0; i < n; i++, at += 5) objects.push({ x: be16(b, at), y: b[at + 2], type: b[at + 3], rot: b[at + 4] });
+    if (objects.some(o => o.type >= SPRITE_COUNT)) throw new Error('An object uses a type ≥ ' + SPRITE_COUNT + '.');
+    need(2); n = be16(b, at); at += 2;
+    if (n > 100) throw new Error('More than 100 checkpoints.'); need(n * 6);
+    const checkpoints = [];
+    for (let i = 0; i < n; i++, at += 6) checkpoints.push({ x1: be16(b, at), y1: b[at + 2], x2: be16(b, at + 3), y2: b[at + 5] });
+    need(2); n = be16(b, at); at += 2;
+    if (n > 64) throw new Error('More than 64 AI zones.'); need(n * 10);
+    const zones = [];
+    for (let i = 0; i < n; i++, at += 10) {
+      let x0 = be16(b, at), y0 = b[at + 2], x1 = be16(b, at + 3), y1 = b[at + 5];
+      const tx = be16(b, at + 6), ty = b[at + 8];
+      /* slicks_expand_track_zone: signed lower-bound checks, word additions */
+      const s16 = (v) => (v << 16) >> 16;
+      if (s16(x0) > 1) x0 -= 2; x1 = (x1 + 2) & 0xffff;
+      if (y0 > 1) y0 -= 2; y1 += 2;
+      zones.push({ x1: x0, y1: y0 & 255, x2: x1, y2: y1 & 255, tx, ty });
+    }
+    need(2); n = be16(b, at); at += 2;
+    if (n >= 101) throw new Error('More than 100 AI recovery points.'); need(n * 4 + 7);
+    const alternates = [];
+    for (let i = 0; i < n; i++, at += 4) alternates.push({ x: be16(b, at), y: b[at + 2] });
+    const start = { x: be16(b, at), y: be16(b, at + 2), heading: Math.floor((b[at + 4] * 256 + 80) / 160) & 255, layer: b[at + 5] };
+    return { objects, checkpoints, zones, alternates, start, bridge: b[6 + 0x165 + 4] };
+  }
+
+  /* Visible scene, 320x190 palette indices (draw_visual; actors skipped). */
+  const ACTORS = [79, 80, 81, 82, 89];
+  function sourceIndex(s, rot, col, row) {
+    switch (rot) {
+      case 1: return (s.h - 1) * s.w + row - col * s.w;
+      case 2: return (s.h - 1 - row) * s.w + s.w - 1 - col;
+      case 3: return s.w - 1 - row + col * s.w;
+      default: return row * s.w + col;
+    }
+  }
+  function renderOriginal(o, images) {
+    const scene = new Uint8Array(320 * 190);
+    for (const ob of o.objects) {
+      if (ACTORS.includes(ob.type)) continue;
+      const s = images[ob.type], rot = ob.rot & 3;
+      const w = rot & 1 ? s.h : s.w, h = rot & 1 ? s.w : s.h;
+      for (let row = 0; row < h; row++) {
+        const y = (ob.y + row) & 0xffff; if (y >= 190) continue;
+        for (let col = 0; col < w; col++) {
+          const x = (ob.x + col) & 0xffff; if (x >= 320) continue;
+          const p = s.px[sourceIndex(s, rot, col, row)];
+          if (p) scene[y * 320 + x] = p;
+        }
+      }
+    }
+    return scene;
+  }
+  /* Material (lower) and surface (upper) maps from the masks (b225 pass). */
+  function applyMask(pixel, bridge, lo, up, i) {
+    let category = 1, value = pixel, previous = lo[i];
+    if (pixel > 37) throw new Error('Mask pixel ' + pixel + ' out of range.');
+    if (!pixel) return;
+    switch (pixel) {
+      case 1: value = 31; break;
+      case 2: case 16: case 30: category = 2; break;
+      case 15: category = 3; break;
+      case 18: category = 8; value = 31; break;
+      case 19: category = 5; break;
+      case 20: category = 8; value = 1; break;
+      case 27: case 28: case 29: case 35: category = 0; break;
+      case 31: category = 9; value = 0; break;
+      case 32: category = 8; value = 2; break;
+      case 33: category = 7; value = 1; break;
+      case 34: category = 6; value = 1; break;
+      case 36: value = 18; break;
+      case 37: category = 2; value = 27; break;
+    }
+    if (category >= 5 && category <= 8) previous = 0;
+    if (previous) {
+      if (category === 1 && (previous === 17 || previous === 2)) return;
+      if ((category === 8 || category === 6) && (up[i] === 1 || up[i] === 19)) up[i] = 0;
+      if (category === 9) up[i] = 0;
+      lo[i] = value & 31;
+    } else {
+      switch (category) {
+        case 1: case 5: case 9:
+          if (value === 31) value = 0;
+          if (category === 1 && (up[i] === 17 || up[i] === 2)) return;
+          lo[i] = 0; up[i] = value; break;
+        case 2: lo[i] = 0; up[i] = value; break;
+        case 3: lo[i] = value; up[i] = value; break;
+        case 6: lo[i] = 2; up[i] = 2; break;
+        case 7: lo[i] = 1; up[i] = 2; break;
+        case 8: if (up[i] === 1 || up[i] === 19 || !bridge) up[i] = 0; lo[i] = value; break;
+      }
+    }
+  }
+  function buildMasks(o, masks) {
+    const lo = new Uint8Array(320 * 190), up = new Uint8Array(320 * 190);
+    for (const ob of o.objects) {
+      const s = masks[ob.type], rot = ob.rot & 3;
+      const w = rot & 1 ? s.h : s.w, h = rot & 1 ? s.w : s.h;
+      const first = ob.x >= 320 ? 65536 - ob.x : 0;
+      if (first >= w) continue;
+      const x = (ob.x + first) & 0xffff;
+      const len = Math.min(w - first, 320 - x);
+      for (let row = 0; row < h; row++) {
+        const y = (ob.y + row) & 0xffff; if (y >= 185) continue;
+        for (let col = 0; col < len; col++) {
+          const p = s.px[sourceIndex(s, rot, first + col, row)];
+          if (p) applyMask(p, o.bridge, lo, up, y * 320 + x + col);
+        }
+      }
+    }
+    return { material: lo, surface: up };
+  }
+
+  /* trackconv.c surface rules */
+  const isWall = (v) => v === 2 || (v >= 22 && v <= 26);
+  function surfaceClass(v) {
+    return { 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 5, 11: 6, 12: 6, 13: 7, 14: 8, 17: 9, 18: 10, 27: 11 }[v] || 0;
+  }
+  const info0 = (m) => (isWall(m) ? 0x80 : 0) | (m === 0 ? 0x40 : 0) | (m === 17 ? 0x20 : 0) | surfaceClass(m);
+  const info1 = (m, s) => (isWall(s) ? 0x80 : 0) | (s === 19 ? 0x40 : 0) | (m >= 2 ? 0x20 : 0) | surfaceClass(s);
+  const priorityPair = (m, s) => isWall(m) || isWall(s) || m === 17 || s === 17 || s === 19;
+  const CDIST = []; for (let a = 0; a < 16; a++) for (let b = 0; b < 16; b++) {
+    const A = PALETTE[a], B = PALETTE[b], dr = A[0] - B[0], dg = A[1] - B[1], db = A[2] - B[2];
+    CDIST.push(3 * dr * dr + 4 * dg * dg + 2 * db * db);
+  }
+  function nearestHue(r, g, b) {
+    let best = 0, bd = -1;
+    const y0 = Math.trunc((299 * r + 587 * g + 114 * b) / 1000), u0 = b - y0, v0 = r - y0;
+    for (let c = 0; c < 16; c++) {
+      const [R, G, B] = PALETTE[c], y1 = Math.trunc((299 * R + 587 * G + 114 * B) / 1000), u1 = B - y1, v1 = R - y1;
+      const d = (y0 - y1) * (y0 - y1) + 3 * ((u0 - u1) * (u0 - u1) + (v0 - v1) * (v0 - v1));
+      if (bd < 0 || d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+
+  /* .SS bytes -> editor track (identical to trackconv's .trk). Also returns
+   * the original scene (palette indices) and palette for a reference view. */
+  function convertOriginal(ssBytes, game, chars) {
+    const o = parseOriginal(ssBytes instanceof Uint8Array ? ssBytes : new Uint8Array(ssBytes));
+    const scene = renderOriginal(o, game.images), { material, surface } = buildMasks(o, game.masks);
+    /* collision map: 4x4 cells, priority pairs win, else majority */
+    const pm = [], ps = [], map = new Uint8Array(MAP);
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+      const cm = [], cs = [], cn = [];
+      for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) {
+        const yy = Math.min(y * 4 + b, 189), xx = x * 4 + a, m = material[yy * 320 + xx], s = surface[yy * 320 + xx] & 31;
+        let i = 0; while (i < cm.length && !(cm[i] === m && cs[i] === s)) i++;
+        if (i === cm.length) { cm.push(m); cs.push(s); cn.push(0); }
+        cn[i]++;
+      }
+      let best = 0, bp = 0;
+      for (let a = 0; a < cm.length; a++) { const sc = cn[a] + (priorityPair(cm[a], cs[a]) ? 100 : 0); if (sc > best) { best = sc; bp = a; } }
+      let pi = 0; while (pi < pm.length && !(pm[pi] === cm[bp] && ps[pi] === cs[bp])) pi++;
+      if (pi === pm.length) {
+        if (pm.length >= LIMITS.pairs) throw new Error('More than ' + LIMITS.pairs + ' surface pairs.');
+        pm.push(cm[bp]); ps.push(cs[bp]);
+      }
+      map[y * MAP_W + x] = pi;
+    }
+    /* display: hue-matched colours, 2x1 pixels keep the rarer one */
+    const pal6 = game.pal6, keycol = [];
+    for (let k = 0; k < 256; k++) keycol.push(nearestHue(Math.trunc(pal6[k * 3] * 255 / 63), Math.trunc(pal6[k * 3 + 1] * 255 / 63), Math.trunc(pal6[k * 3 + 2] * 255 / 63)));
+    const key = new Uint8Array(320 * 190); for (let k = 0; k < key.length; k++) key[k] = keycol[scene[k]];
+    const freq = new Array(16).fill(0), cells = [];
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
+      const want = new Uint8Array(32), deck = new Uint8Array(32), cf = new Array(16).fill(0);
+      for (let b = 0; b < 8 && y * 8 + b < 190; b++) for (let a = 0; a < 8; a++) cf[key[(y * 8 + b) * 320 + x * 8 + a]]++;
+      for (let b = 0; b < 8; b++) for (let a = 0; a < 4; a++) {
+        const yy = y * 8 + b, xx = x * 8 + a * 2, j = b * 4 + a;
+        if (yy >= 190) { want[j] = 0xff; continue; }
+        const at = yy * 320 + xx, k1 = key[at], k2 = key[at + 1];
+        want[j] = cf[k2] < cf[k1] ? k2 : k1;
+        deck[j] = material[at] >= 2 || material[at + 1] >= 2 ? 1 : 0;
+        freq[want[j]]++;
+      }
+      cells.push({ want, deck });
+    }
+    /* shared colours (trackconv build()) */
+    const colours = [0, 0, 0], used = new Array(16).fill(0), deckfreq = new Array(16).fill(0), score = [];
+    for (const c of cells) for (let j = 0; j < 32; j++) if (c.want[j] !== 0xff && c.deck[j]) deckfreq[c.want[j]]++;
+    let deckcol = 16;
+    for (let c = 0; c < 16; c++) if (deckfreq[c] && c >= 8 && (deckcol === 16 || deckfreq[c] > deckfreq[deckcol])) deckcol = c;
+    for (let c = 0; c < 16; c++) score.push(freq[c] * (c >= 8 ? 4 : 1));
+    for (let j = 0; j < 2; j++) {
+      let b = 16;
+      for (let c = 0; c < 16; c++) if (!used[c] && c !== deckcol && (b === 16 || (j ? score[c] > score[b] : freq[c] > freq[b]))) b = c;
+      used[b] = 1; colours[j] = b;
+    }
+    if (deckcol === 16) { let b = 16; for (let c = 0; c < 16; c++) if (!used[c] && (b === 16 || score[c] > score[b])) b = c; deckcol = b; }
+    colours[2] = deckcol;
+    /* every cell: best shared character and own colour (pass 2) */
+    const screen = new Uint8Array(CELLS), colour = new Uint8Array(CELLS);
+    const codes = new Uint8Array(LIMITS.chars * 32);
+    for (let ch = 0; ch < LIMITS.chars; ch++) for (let j = 0; j < 32; j++) codes[ch * 32 + j] = (chars[ch * 8 + (j >> 2)] >> (6 - 2 * (j & 3))) & 3;
+    cells.forEach((c, k) => {
+      let best = -1, bc = 0, bo = 0;
+      const live = []; for (let j = 0; j < 32; j++) if (c.want[j] !== 0xff) live.push(j);
+      for (let own = 0; own < 8; own++) {
+        const col = [colours[0], colours[1], colours[2], own];
+        /* cost per code for each live pixel */
+        const cost = new Int32Array(live.length * 4);
+        live.forEach((j, n) => { for (let code = 0; code < 4; code++) cost[n * 4 + code] = CDIST[col[code] * 16 + c.want[j]] + (c.deck[j] && code < 2 ? 200000 : 0); });
+        for (let ch = 0; ch < LIMITS.chars; ch++) {
+          let e = 0; const base = ch * 32;
+          for (let n = 0; n < live.length; n++) e += cost[n * 4 + codes[base + live[n]]];
+          if (best < 0 || e < best || (e === best && ch * 8 + own < bc * 8 + bo)) { best = e; bc = ch; bo = own; }
+        }
+      }
+      screen[k] = bc; colour[k] = 8 | bo;
+    });
+    const track = {
+      colours, pairs: pm.map((m, i) => ({ i0: info0(m), i1: info1(m, ps[i]) })),
+      start: o.start, checkpoints: o.checkpoints, zones: o.zones, alternates: o.alternates,
+      map, screen, colour, trailing: new Uint8Array(0)
+    };
+    return { track, scene, pal6 };
+  }
+
+  return { LIMITS, MAP_W, MAP_H, WALL, L0_TOGROUND, L0_FINISH, L1_TODECK, L1_HIDDEN, CLASS, PALETTE, COLOUR_NAMES,
+           CLASSES, rle, parseTrack, buildTrack, newTrack, parseChars, parseSprites, infoAt, gridSlots, validate,
+           prepareGameData, convertOriginal };
+})();
+if (typeof module !== 'undefined') module.exports = Codec64;
+/* CODEC END */
+</script>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const C = Codec64;
+const CAR_COLOURS = [2, 14, 7, 5];          /* src/main.c car_colour */
+/* Collision pair presets: (upper info, ground info). Ordinary ground has the
+ * upper layer's "drop to ground" bit, so a car there is on the ground layer. */
+const PRESETS = [
+  ['Ground: road', 0x40, 0x00], ['Ground: wall', 0x40, 0x80], ['Ground: finish line', 0x40, 0x09],
+  ['Ground: surface 3 (grass)', 0x40, 0x01], ['Ground: surface 5', 0x40, 0x03], ['Ground: ice', 0x40, 0x05],
+  ['Ground: mud', 0x40, 0x06], ['Ground: jump', 0x40, 0x07], ['Ground: oil', 0x40, 0x0a], ['Ground: bump', 0x40, 0x0b],
+  ['Ground: ramp up to the deck', 0x40, 0x40],
+  ['Bridge deck over ground road (hidden below)', 0x00, 0x20], ['Bridge deck over ground wall', 0x00, 0xa0],
+  ['Bridge deck, ground wall (no hiding)', 0x00, 0x80], ['Bridge rail over ground road', 0x80, 0x20],
+  ['Wall on both layers', 0x80, 0xa0]
+];
+
+const S = {
+  track: C.newTrack(), fileName: 'NEWTRACK', baseSize: 0, chars: null, sprites: null,
+  zoom: 3, snap: 2, mode: 'chars', brush: 1, collLayer: 1,
+  dat: null, arc: null, game: null, original: null,
+  layers: { original: false, display: true, collision: false, checkpoints: true, zones: true, alternates: true, start: true, charGrid: false, mapGrid: false },
+  selChar: 0, selColour: 5, paintColour: true, selPair: 0, selIndex: -1,
+  drag: null, mouse: null, undo: [], redo: [], dirty: false, screenDirty: true
+};
+const view = $('view'), ctx = view.getContext('2d');
+const screenCanvas = document.createElement('canvas'); screenCanvas.width = 320; screenCanvas.height = 192;
+const screenCtx = screenCanvas.getContext('2d');
+const collCanvas = document.createElement('canvas'); collCanvas.width = 320; collCanvas.height = 192;
+const collCtx = collCanvas.getContext('2d');
+
+/* ---------------------------------------------------------------- misc */
+function msg(text, kind) { const el = $('stMsg'); el.textContent = text; el.style.color = kind === 'error' ? 'var(--error)' : 'var(--dim)'; }
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const snapV = (v) => Math.round(v / S.snap) * S.snap;
+const snapP = (v) => Math.floor(v / S.snap) * S.snap;
+const css = (c) => 'rgb(' + C.PALETTE[c & 15].join(',') + ')';
+const hex2 = (v) => v.toString(16).padStart(2, '0');
+
+/* Overlay colour of an info byte on one layer: [r, g, b, a]. */
+function infoColour(v, layer) {
+  if (v & C.WALL) return [230, 60, 60, 170];
+  if ((layer === 0 && (v & C.L0_FINISH)) || (v & C.CLASS) === 9) return [255, 255, 255, 190];
+  if (v & 0x40) return layer === 0 ? [90, 120, 255, 60] : [90, 230, 120, 190];   /* drop to ground / climb to deck */
+  const hidden = layer === 1 && (v & C.L1_HIDDEN);
+  const cls = { 1: [120, 200, 80], 2: [180, 220, 255], 3: [200, 160, 90], 4: [180, 220, 255], 5: [120, 240, 255],
+    6: [150, 100, 50], 7: [255, 230, 80], 8: [255, 200, 60], 10: [200, 90, 255], 11: [255, 150, 50] }[v & C.CLASS];
+  if (cls) return [...cls, 150];
+  return hidden ? [60, 80, 220, 140] : [0, 0, 0, 0];
+}
+function describe(v, layer) {
+  const parts = [];
+  if (v & C.WALL) parts.push('wall');
+  if (layer === 0) { if (v & C.L0_TOGROUND) parts.push('drop to ground'); if (v & C.L0_FINISH) parts.push('finish'); }
+  else { if (v & C.L1_TODECK) parts.push('climb to deck'); if (v & C.L1_HIDDEN) parts.push('hidden'); }
+  if ((v & C.CLASS) || !parts.length) parts.push(C.CLASSES[v & C.CLASS]);
+  return parts.join(', ');
+}
+
+/* --------------------------------------------------------------- undo */
+function snapshot() {
+  S.undo.push(structuredClone(S.track));
+  if (S.undo.length > 200) S.undo.shift();
+  S.redo.length = 0; S.dirty = true;
+}
+function undo() { if (!S.undo.length) return; S.redo.push(structuredClone(S.track)); S.track = S.undo.pop(); afterLoad(false); }
+function redo() { if (!S.redo.length) return; S.undo.push(structuredClone(S.track)); S.track = S.redo.pop(); afterLoad(false); }
+function changed(panels = true) { S.screenDirty = true; S.dirty = true; if (panels) refreshPanels(); else refreshProblems(); draw(); }
+
+/* ------------------------------------------------------------ loading */
+function afterLoad(clear = true) {
+  if (clear) S.selIndex = -1;
+  else if (S.selIndex >= modeList().length) S.selIndex = -1;
+  if (S.selPair >= S.track.pairs.length) S.selPair = 0;
+  S.screenDirty = true; refreshPanels(); draw();
+}
+function loadTrackBytes(bytes, name) {
+  try {
+    const t = C.parseTrack(new Uint8Array(bytes));
+    if (S.dirty && !confirm('Discard the changes to the current track?')) return;
+    S.track = t; S.undo = []; S.redo = []; S.dirty = false; S.baseSize = bytes.byteLength; S.original = null; enableOriginal();
+    S.fileName = (name || 'TRACK').replace(/^.*\//, '').replace(/\.[^.]*$/, '').toUpperCase().slice(0, C.LIMITS.nameLen);
+    afterLoad(); msg('Opened ' + name + ' (' + bytes.byteLength + ' bytes).');
+  } catch (e) { msg(name + ': ' + e.message, 'error'); alert(name + ': ' + e.message); }
+}
+function loadCharsBytes(bytes, name) {
+  try { S.chars = C.parseChars(new Uint8Array(bytes)); afterLoad(false); msg('Character set loaded from ' + name + '.'); retryPending(); }
+  catch (e) { msg(name + ': ' + e.message, 'error'); }
+}
+function loadSpritesBytes(bytes, name) {
+  try { S.sprites = C.parseSprites(new Uint8Array(bytes)); draw(); msg('Car sprites loaded from ' + name + '.'); }
+  catch (e) { msg(name + ': ' + e.message, 'error'); }
+}
+/* SLICKS.DAT + SLICKS.000 -> scenery images, masks and palette for imports. */
+function setGameFile(kind, bytes, name) {
+  S[kind] = new Uint8Array(bytes);
+  if (!S.dat || !S.arc) { msg(name + ' loaded; also load ' + (S.dat ? 'SLICKS.000' : 'SLICKS.DAT') + ' to import original tracks.'); return; }
+  try { S.game = C.prepareGameData(S.dat, S.arc); msg('Game data loaded: original .SS tracks can be opened.'); retryPending(); }
+  catch (e) { S.game = null; msg(name + ': ' + e.message, 'error'); }
+}
+/* An original .SS -> a new C64 track, exactly as tools/trackconv converts it. */
+function importOriginal(bytes, name) {
+  if (!S.game || !S.chars) {
+    /* Converted as soon as the missing files are loaded. */
+    S.pendingSS = { bytes, name };
+    msg(name + ' is an original track: load ' + [!S.game && 'SLICKS.DAT and SLICKS.000', !S.chars && 'chars.prg'].filter(Boolean).join(' and ') +
+      ' to convert it (drop them on the page or use the buttons).', 'error');
+    return;
+  }
+  S.pendingSS = null;
+  try {
+    const r = C.convertOriginal(new Uint8Array(bytes), S.game, S.chars);
+    if (S.dirty && !confirm('Discard the changes to the current track?')) return;
+    S.track = r.track; S.original = r; S.undo = []; S.redo = []; S.dirty = true; S.baseSize = 0;
+    S.fileName = name.replace(/^.*\//, '').replace(/\.[^.]*$/, '').toUpperCase().slice(0, C.LIMITS.nameLen);
+    enableOriginal(); afterLoad();
+    msg('Opened ' + name + ', an original track, converted for the C64 as trackconv does. Download it to keep the .trk.');
+  } catch (e) { msg(name + ': ' + e.message, 'error'); alert(name + ': ' + e.message); }
+}
+function retryPending() { if (S.pendingSS && S.game && S.chars) importOriginal(S.pendingSS.bytes, S.pendingSS.name); }
+/* Track formats by content: C64 "S6", original "SS~" (any file name). */
+const isC64Track = (b) => b.length > 3 && b[0] === 0x53 && b[1] === 0x36;
+const isOriginalTrack = (b) => b.length > 6 && b[2] === 0x53 && b[3] === 0x53 && b[4] === 0x7e;
+function enableOriginal() {
+  const box = $('showOriginal'); box.disabled = !S.original;
+  if (!S.original) { box.checked = false; S.layers.original = false; }
+  S.screenDirty = true;
+}
+function routeFile(file) {
+  const n = file.name.toLowerCase();
+  file.arrayBuffer().then(buf => {
+    const b = new Uint8Array(buf);
+    if (isC64Track(b)) loadTrackBytes(buf, file.name);
+    else if (isOriginalTrack(b)) importOriginal(buf, file.name);
+    else if (n.endsWith('.trk') || n.endsWith('.ss')) msg(file.name + ': neither a C64 track ("S6") nor an original Slicks track ("SS~").', 'error');
+    else if (n.endsWith('.dat')) setGameFile('dat', buf, file.name);
+    else if (n.endsWith('.000')) setGameFile('arc', buf, file.name);
+    else if (b[0] === 0x00 && b[1] === 0xe0) loadCharsBytes(buf, file.name);
+    else if (b[0] === 0x00 && b[1] === 0xc4) loadSpritesBytes(buf, file.name);
+    else msg(file.name + ': unknown file (expected a .trk, .SS, chars.prg, sprites.prg, SLICKS.DAT or SLICKS.000).', 'error');
+  });
+}
+/* Served over HTTP from slide64/ (or the repository root): pick up the
+ * converter's output in data/. track64edit.html#CITY opens CITY.trk. */
+let trackDir = null, trackBase = '';
+async function autoLoad() {
+  const get = async (p) => { try { const r = await fetch(p); return r.ok ? await r.arrayBuffer() : null; } catch { return null; } };
+  for (const base of ['', 'slide64/']) {
+    const chars = await get(base + 'data/chars.prg');
+    if (!chars) continue;
+    trackBase = base; trackDir = base + 'data/';
+    loadCharsBytes(chars, trackDir + 'chars.prg');
+    const spr = await get(trackDir + 'sprites.prg'); if (spr) loadSpritesBytes(spr, trackDir + 'sprites.prg');
+    const list = await get(base + 'tracks.txt');
+    if (list) {
+      const names = new TextDecoder().decode(list).split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#'));
+      const sel = $('trackList');
+      for (const n of names) { const o = document.createElement('option'); o.value = o.textContent = n; sel.appendChild(o); }
+      sel.hidden = false;
+    }
+    /* The game data (scenery images, masks, palette) for opening .SS tracks. */
+    for (const data of [base + '../linux/data/', base + 'linux/data/']) {
+      const dat = await get(data + 'SLICKS.DAT'), arc = dat && await get(data + 'SLICKS.000');
+      if (!dat || !arc) continue;
+      setGameFile('dat', dat, 'SLICKS.DAT'); setGameFile('arc', arc, 'SLICKS.000');
+      break;
+    }
+    const name = decodeURIComponent(location.hash.slice(1)).replace(/[^A-Za-z0-9_\-]/g, '');
+    if (name) openFromDir(name.toUpperCase());
+    return;
+  }
+  msg('Load chars.prg (slide64/data/) to see the C64 screen; then open a .trk track.');
+}
+/* A hand-tuned copy in tracks64/ wins over the converter's data/. */
+async function openFromDir(name) {
+  for (const dir of [trackBase + 'tracks64/', trackDir]) {
+    try {
+      const r = await fetch(dir + name + '.trk', { cache: 'no-store' });
+      if (r.ok) { loadTrackBytes(await r.arrayBuffer(), dir + name + '.trk'); return; }
+    } catch { /* next */ }
+  }
+  msg('Track ' + name + ' not found in ' + trackBase + 'tracks64/ or ' + trackDir + '.', 'error');
+}
+
+function download() {
+  const bytes = C.buildTrack(S.track);
+  const errs = C.validate(S.track, bytes.length).filter(p => p[0] === 'error');
+  if (errs.length && !confirm('The game will refuse or mis-handle this track:\n\n' + errs.map(p => '• ' + p[1]).join('\n') + '\n\nDownload anyway?')) return;
+  const name = (S.fileName || 'TRACK').replace(/[^A-Z0-9_\-]/gi, '').toUpperCase().slice(0, C.LIMITS.nameLen) || 'TRACK';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  a.download = name + '.trk';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  S.dirty = false; S.baseSize = bytes.length;
+  msg('Downloaded ' + name + '.trk (' + bytes.length + ' bytes, ' + Math.ceil(bytes.length / 254) + ' blocks).');
+  refreshProblems();
+}
+
+/* ---------------------------------------------------------- rendering */
+/* One multicolour cell into RGBA data (320 px wide). */
+function paintCell(data, cx, cy, chr, col, colours) {
+  const own = col & 7, mc = col & 8;
+  for (let r = 0; r < 8; r++) {
+    const bits = S.chars ? S.chars[chr * 8 + r] : 0;
+    for (let px = 0; px < 8; px++) {
+      let c;
+      if (!S.chars) c = ((px + r) & 3) ? colours[0] : own;
+      else if (mc) { const code = (bits >> (6 - (px & 6))) & 3; c = code === 3 ? own : colours[code]; }
+      else c = (bits >> (7 - px)) & 1 ? own : colours[0];
+      const k = ((cy * 8 + r) * 320 + cx * 8 + px) * 4, p = C.PALETTE[c & 15];
+      data[k] = p[0]; data[k + 1] = p[1]; data[k + 2] = p[2]; data[k + 3] = 255;
+    }
+  }
+}
+function renderScreen() {
+  const t = S.track, img = screenCtx.createImageData(320, 192);
+  if (S.layers.original && S.original) {
+    const p = S.original.pal6, sc = S.original.scene;
+    for (let i = 0; i < 320 * 190; i++) { const v = sc[i] * 3; img.data[i * 4] = p[v] * 255 / 63; img.data[i * 4 + 1] = p[v + 1] * 255 / 63; img.data[i * 4 + 2] = p[v + 2] * 255 / 63; img.data[i * 4 + 3] = 255; }
+  } else if (S.layers.display) for (let i = 0; i < 960; i++) paintCell(img.data, i % 40, Math.floor(i / 40), t.screen[i], t.colour[i], t.colours);
+  else for (let i = 0; i < 320 * 192; i++) { img.data[i * 4] = 24; img.data[i * 4 + 1] = 27; img.data[i * 4 + 2] = 33; img.data[i * 4 + 3] = 255; }
+  screenCtx.putImageData(img, 0, 0);
+  const ci = collCtx.createImageData(320, 192), L = S.collLayer;
+  for (let y = 0; y < 192; y++) for (let x = 0; x < 320; x++) {
+    const v = y >= 190 ? C.WALL : C.infoAt(t, x, y, L);
+    let c = infoColour(v, L);
+    if (((v & C.CLASS) === 9 || (L === 0 && (v & C.L0_FINISH))) && !(v & C.WALL) && ((x >> 1) + (y >> 1)) & 1) c = [0, 0, 0, 190];
+    const k = (y * 320 + x) * 4; ci.data[k] = c[0]; ci.data[k + 1] = c[1]; ci.data[k + 2] = c[2]; ci.data[k + 3] = c[3];
+  }
+  collCtx.putImageData(ci, 0, 0);
+  S.screenDirty = false;
+}
+function drawSprite(n, x, y, colour) {
+  const z = S.zoom, base = n * 64;
+  ctx.fillStyle = css(colour);
+  for (let r = 0; r < 21; r++) for (let c = 0; c < 24; c++)
+    if (S.sprites[base + r * 3 + (c >> 3)] & (0x80 >> (c & 7))) ctx.fillRect((x + c) * z, (y + r) * z, z, z);
+}
+
+function draw() {
+  const z = S.zoom, W = 320 * z, H = 200 * z, X = (v) => v * z, act = (m) => S.mode === m, t = S.track;
+  if (view.width !== W || view.height !== H) { view.width = W; view.height = H; }
+  if (S.screenDirty) renderScreen();
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = css(t.colours[0]); ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(screenCanvas, 0, 0, W, X(192));
+  if (S.layers.collision || act('collision')) { ctx.globalAlpha = act('collision') ? .85 : .6; ctx.drawImage(collCanvas, 0, 0, W, X(192)); ctx.globalAlpha = 1; }
+  ctx.font = Math.max(10, 4 * z) + 'px system-ui, sans-serif'; ctx.textBaseline = 'top';
+
+  const grid = (step, colour) => {
+    ctx.strokeStyle = colour; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = 0; x <= 320; x += step) { ctx.moveTo(X(x) + .5, 0); ctx.lineTo(X(x) + .5, X(192)); }
+    for (let y = 0; y <= 192; y += step) { ctx.moveTo(0, X(y) + .5); ctx.lineTo(W, X(y) + .5); }
+    ctx.stroke();
+  };
+  if (S.layers.mapGrid) grid(4, 'rgba(255,255,255,.08)');
+  if (S.layers.charGrid) grid(8, 'rgba(255,255,255,.18)');
+  ctx.fillStyle = '#000'; ctx.fillRect(0, X(192), W, H - X(192));
+  ctx.fillStyle = '#9aa3b2'; ctx.fillText('HUD row (not part of the track)', 6, X(192) + 2);
+
+  if (S.layers.checkpoints) t.checkpoints.forEach((c, i) => {
+    const sel = act('checkpoints') && S.selIndex === i;
+    ctx.globalAlpha = act('checkpoints') ? 1 : .5;
+    ctx.fillStyle = 'rgba(255,225,77,.14)'; ctx.fillRect(X(c.x1), X(c.y1), X(c.x2 - c.x1 + 1), X(c.y2 - c.y1 + 1));
+    ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = sel ? 2 : 1;
+    ctx.strokeRect(X(c.x1) + .5, X(c.y1) + .5, X(c.x2 - c.x1 + 1) - 1, X(c.y2 - c.y1 + 1) - 1);
+    label('C' + (i + 1), X(c.x1) + 2, X(c.y1) + 2, '#ffe14d');
+    if (sel) handles([[c.x1, c.y1], [c.x2 + 1, c.y1], [c.x1, c.y2 + 1], [c.x2 + 1, c.y2 + 1]], '#ffe14d');
+    ctx.lineWidth = 1; ctx.globalAlpha = 1;
+  });
+  if (S.layers.zones && t.zones.length) {
+    ctx.globalAlpha = act('zones') ? 1 : .5;
+    ctx.strokeStyle = '#e06cf0'; ctx.lineWidth = 1.5; ctx.beginPath();
+    t.zones.forEach((zn, i) => { const n = t.zones[(i + 1) % t.zones.length]; arrow(X(zn.tx), X(zn.ty), X(n.tx), X(n.ty)); });
+    ctx.stroke(); ctx.lineWidth = 1;
+    t.zones.forEach((zn, i) => {
+      const sel = act('zones') && S.selIndex === i;
+      ctx.strokeStyle = '#4cc3e8'; ctx.setLineDash(sel ? [] : [4, 3]); ctx.lineWidth = sel ? 2 : 1;
+      ctx.strokeRect(X(zn.x1) + .5, X(zn.y1) + .5, X(zn.x2 - zn.x1 + 1) - 1, X(zn.y2 - zn.y1 + 1) - 1);
+      ctx.setLineDash([]); ctx.lineWidth = 1;
+      ctx.fillStyle = '#4cc3e8'; ctx.beginPath(); ctx.arc(X(zn.tx), X(zn.ty), Math.max(3, z * 1.3), 0, 7); ctx.fill();
+      label('Z' + (i + 1), X(zn.x1) + 2, X(zn.y1) + 2, '#4cc3e8');
+      if (sel) { handles([[zn.x1, zn.y1], [zn.x2 + 1, zn.y1], [zn.x1, zn.y2 + 1], [zn.x2 + 1, zn.y2 + 1]], '#4cc3e8'); handles([[zn.tx, zn.ty]], '#ffffff'); }
+    });
+    ctx.globalAlpha = 1;
+  }
+  if (S.layers.alternates) t.alternates.forEach((a, i) => {
+    const sel = act('alternates') && S.selIndex === i, r = Math.max(4, z * 2);
+    ctx.globalAlpha = act('alternates') ? 1 : .5;
+    ctx.strokeStyle = '#ff9a3c'; ctx.lineWidth = sel ? 3 : 1.5; ctx.beginPath();
+    ctx.moveTo(X(a.x) - r, X(a.y) - r); ctx.lineTo(X(a.x) + r, X(a.y) + r);
+    ctx.moveTo(X(a.x) + r, X(a.y) - r); ctx.lineTo(X(a.x) - r, X(a.y) + r); ctx.stroke();
+    label(String(i + 1), X(a.x) + r + 1, X(a.y) - r, '#ff9a3c');
+    ctx.lineWidth = 1; ctx.globalAlpha = 1;
+  });
+  if (S.layers.start) {
+    const s = t.start, rad = s.heading * Math.PI * 2 / 256;
+    ctx.globalAlpha = act('start') ? 1 : .8;
+    C.gridSlots(s).forEach((p, k) => {
+      if (S.sprites) drawSprite((s.heading >> 3) & 31, Math.floor(p.x) - 11, Math.floor(p.y) - 10, CAR_COLOURS[k]);
+      else { ctx.fillStyle = css(CAR_COLOURS[k]); ctx.fillRect(X(p.x - 3), X(p.y - 2), X(6), X(4)); }
+    });
+    ctx.strokeStyle = '#6bd68f'; ctx.lineWidth = 2; ctx.beginPath();
+    arrow(X(s.x), X(s.y), X(s.x + Math.cos(rad) * 16), X(s.y + Math.sin(rad) * 16)); ctx.stroke(); ctx.lineWidth = 1;
+    ctx.globalAlpha = 1;
+  }
+
+  /* Brush outline, boxes being drawn. */
+  const d = S.drag;
+  if (d && (d.kind === 'create' || d.kind === 'box')) {
+    const r = normRect(d.x0, d.y0, d.x1, d.y1), u = d.kind === 'box' ? d.unit : 1;
+    ctx.strokeStyle = '#ffffff'; ctx.setLineDash([4, 3]);
+    ctx.strokeRect(X(r.x1 * u) + .5, X(r.y1 * u) + .5, X((r.x2 - r.x1 + 1) * u), X((r.y2 - r.y1 + 1) * u)); ctx.setLineDash([]);
+  }
+  if (S.mouse && !d && paintMode()) {
+    const u = paintUnit(), c = brushOrigin(S.mouse);
+    ctx.strokeStyle = '#f2b544'; ctx.strokeRect(X(c.x * u) + .5, X(c.y * u) + .5, X(S.brush * u), X(S.brush * u));
+  }
+}
+function label(text, x, y, colour) {
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(text, x, y);
+  ctx.fillStyle = colour; ctx.fillText(text, x, y); ctx.lineWidth = 1;
+}
+function handles(points, colour) {
+  for (const [x, y] of points) {
+    ctx.fillStyle = colour; ctx.fillRect(x * S.zoom - 4, y * S.zoom - 4, 8, 8);
+    ctx.strokeStyle = '#000'; ctx.strokeRect(x * S.zoom - 3.5, y * S.zoom - 3.5, 7, 7);
+  }
+}
+function arrow(x0, y0, x1, y1) {
+  ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+  const a = Math.atan2(y1 - y0, x1 - x0), L = 8;
+  if (Math.hypot(x1 - x0, y1 - y0) < 12) return;
+  ctx.moveTo(x1, y1); ctx.lineTo(x1 - L * Math.cos(a - .45), y1 - L * Math.sin(a - .45));
+  ctx.moveTo(x1, y1); ctx.lineTo(x1 - L * Math.cos(a + .45), y1 - L * Math.sin(a + .45));
+}
+function normRect(x0, y0, x1, y1) { return { x1: Math.min(x0, x1), y1: Math.min(y0, y1), x2: Math.max(x0, x1), y2: Math.max(y0, y1) }; }
+
+/* ------------------------------------------------------------ painting */
+const paintMode = () => S.mode === 'chars' || S.mode === 'colour' || S.mode === 'collision';
+const paintUnit = () => S.mode === 'collision' ? 4 : 8;     /* px per cell */
+const gridW = () => S.mode === 'collision' ? C.MAP_W : 40;
+const gridH = () => S.mode === 'collision' ? C.MAP_H : 24;
+function brushOrigin(p) {
+  const u = paintUnit(), off = (S.brush - 1) >> 1;
+  return { x: clamp(Math.floor(p.x / u) - off, 0, gridW() - S.brush), y: clamp(Math.floor(p.y / u) - off, 0, gridH() - S.brush) };
+}
+function paintCellAt(cx, cy) {
+  const t = S.track;
+  if (cx < 0 || cy < 0 || cx >= gridW() || cy >= gridH()) return;
+  if (S.mode === 'collision') { t.map[cy * C.MAP_W + cx] = S.selPair; return; }
+  const i = cy * 40 + cx;
+  if (S.mode === 'chars') { t.screen[i] = S.selChar; if (S.paintColour) t.colour[i] = (t.colour[i] & 0xf0) | 8 | S.selColour; }
+  else t.colour[i] = (t.colour[i] & 0xf0) | 8 | S.selColour;
+}
+function paintBrush(p) {
+  const o = brushOrigin(p);
+  for (let y = 0; y < S.brush; y++) for (let x = 0; x < S.brush; x++) paintCellAt(o.x + x, o.y + y);
+}
+function pick(p) {
+  const t = S.track;
+  if (S.mode === 'collision') {
+    const v = t.map[Math.floor(p.y / 4) * C.MAP_W + Math.floor(p.x / 4)];
+    if (v < t.pairs.length) S.selPair = v;
+  } else {
+    const i = Math.floor(p.y / 8) * 40 + Math.floor(p.x / 8);
+    if (S.mode === 'chars') S.selChar = t.screen[i];
+    S.selColour = t.colour[i] & 7;
+  }
+  refreshPanels(); draw();
+}
+
+/* -------------------------------------------------------- hit testing */
+function rectAt(list, p) {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const r = list[i];
+    if (p.x >= r.x1 && p.x < r.x2 + 1 && p.y >= r.y1 && p.y < r.y2 + 1) return i;
+  }
+  return -1;
+}
+function handleAt(r, p, withTarget) {
+  const tol = 6 / S.zoom, near = (x, y) => Math.abs(p.x - x) <= tol && Math.abs(p.y - y) <= tol;
+  if (withTarget && near(r.tx, r.ty)) return 'target';
+  if (near(r.x1, r.y1)) return 'x1y1'; if (near(r.x2 + 1, r.y1)) return 'x2y1';
+  if (near(r.x1, r.y2 + 1)) return 'x1y2'; if (near(r.x2 + 1, r.y2 + 1)) return 'x2y2';
+  return null;
+}
+function eventPoint(e) {
+  const b = view.getBoundingClientRect();
+  return { x: clamp((e.clientX - b.left) * 320 / b.width, 0, 319.99), y: clamp((e.clientY - b.top) * 200 / b.height, 0, 199.99) };
+}
+function modeList() { return { checkpoints: S.track.checkpoints, zones: S.track.zones, alternates: S.track.alternates }[S.mode] || []; }
+
+/* ------------------------------------------------------------ pointer */
+view.addEventListener('contextmenu', (e) => e.preventDefault());
+view.addEventListener('pointerdown', (e) => {
+  const p = eventPoint(e), t = S.track;
+  view.setPointerCapture(e.pointerId);
+  if (e.button !== 0 && !(e.button === 2 && paintMode())) return;
+  if (paintMode()) {
+    if (p.y >= 192) return;
+    if (e.altKey || e.button === 2) { pick(p); return; }
+    const u = paintUnit();
+    if (e.shiftKey) { const x = Math.floor(p.x / u), y = Math.floor(p.y / u); S.drag = { kind: 'box', unit: u, x0: x, y0: y, x1: x, y1: y }; draw(); return; }
+    snapshot(); S.drag = { kind: 'paint' }; paintBrush(p); changed(false); return;
+  }
+  if (S.mode === 'checkpoints' || S.mode === 'zones') {
+    const list = modeList(), isZone = S.mode === 'zones';
+    if (S.selIndex >= 0 && !e.shiftKey) {
+      const h = handleAt(list[S.selIndex], p, isZone);
+      if (h) { S.drag = { kind: 'handle', h, moved: false }; return; }
+    }
+    const i = e.shiftKey ? -1 : rectAt(list, p);
+    if (i >= 0) { S.selIndex = i; S.drag = { kind: 'moveRect', p0: p, moved: false, r0: { ...list[i] } }; }
+    else { const x = clamp(snapP(p.x), 0, 319), y = clamp(snapP(p.y), 0, 189); S.drag = { kind: 'create', x0: x, y0: y, x1: x, y1: y }; }
+    refreshPanels(); draw(); return;
+  }
+  if (S.mode === 'alternates') {
+    const tol = 6 / S.zoom;
+    let i = -1;
+    t.alternates.forEach((a, k) => { if (Math.abs(a.x - p.x) <= tol && Math.abs(a.y - p.y) <= tol) i = k; });
+    if (i < 0) {
+      snapshot(); t.alternates.push({ x: clamp(snapP(p.x), 0, 319), y: clamp(snapP(p.y), 0, 189) });
+      S.selIndex = t.alternates.length - 1; changed(); S.drag = { kind: 'movePoint', moved: true }; return;
+    }
+    S.selIndex = i; S.drag = { kind: 'movePoint', moved: false }; refreshPanels(); draw(); return;
+  }
+  if (S.mode === 'start') {
+    snapshot(); t.start.x = clamp(snapP(p.x), 0, 319); t.start.y = clamp(snapP(p.y), 0, 189);
+    S.drag = { kind: 'start' }; changed();
+  }
+});
+view.addEventListener('pointermove', (e) => {
+  const p = eventPoint(e), t = S.track, d = S.drag;
+  S.mouse = p; showHover(p);
+  if (!d) { if (paintMode()) draw(); return; }
+  const first = () => { if (!d.moved) { snapshot(); d.moved = true; } };
+  if (d.kind === 'paint') { if (p.y < 192) { paintBrush(p); changed(false); } return; }
+  if (d.kind === 'box') { d.x1 = clamp(Math.floor(p.x / d.unit), 0, gridW() - 1); d.y1 = clamp(Math.floor(p.y / d.unit), 0, gridH() - 1); draw(); return; }
+  if (d.kind === 'create') { d.x1 = clamp(snapP(p.x), 0, 319); d.y1 = clamp(snapP(p.y), 0, 189); draw(); return; }
+  if (d.kind === 'moveRect') {
+    const r = modeList()[S.selIndex], dx = snapV(p.x - d.p0.x), dy = snapV(p.y - d.p0.y);
+    if (!d.moved && !dx && !dy) return;
+    first();
+    const mx = clamp(dx, -d.r0.x1, 319 - d.r0.x2), my = clamp(dy, -d.r0.y1, 191 - d.r0.y2);
+    r.x1 = d.r0.x1 + mx; r.x2 = d.r0.x2 + mx; r.y1 = d.r0.y1 + my; r.y2 = d.r0.y2 + my;
+    if ('tx' in r) { r.tx = clamp(d.r0.tx + mx, 0, 319); r.ty = clamp(d.r0.ty + my, 0, 191); }
+    changed(); return;
+  }
+  if (d.kind === 'handle') {
+    first();
+    const r = modeList()[S.selIndex], x = clamp(snapV(p.x), 0, 320), y = clamp(snapV(p.y), 0, 192);
+    if (d.h === 'target') { r.tx = clamp(snapP(p.x), 0, 319); r.ty = clamp(snapP(p.y), 0, 191); }
+    else {
+      if (d.h[1] === '1') r.x1 = Math.min(x, r.x2); else r.x2 = Math.max(x - 1, r.x1);
+      if (d.h[3] === '1') r.y1 = Math.min(y, r.y2); else r.y2 = Math.max(y - 1, r.y1);
+    }
+    changed(); return;
+  }
+  if (d.kind === 'movePoint') { first(); const a = t.alternates[S.selIndex]; a.x = clamp(snapP(p.x), 0, 319); a.y = clamp(snapP(p.y), 0, 189); changed(); return; }
+  if (d.kind === 'start') { t.start.x = clamp(snapP(p.x), 0, 319); t.start.y = clamp(snapP(p.y), 0, 189); changed(); }
+});
+view.addEventListener('pointerup', () => {
+  const d = S.drag, t = S.track; S.drag = null;
+  if (!d) return;
+  if (d.kind === 'box') {
+    const r = normRect(d.x0, d.y0, d.x1, d.y1);
+    snapshot();
+    for (let y = r.y1; y <= r.y2; y++) for (let x = r.x1; x <= r.x2; x++) paintCellAt(x, y);
+    changed(); return;
+  }
+  if (d.kind === 'paint') { refreshPanels(); return; }
+  if (d.kind === 'create') {
+    const r = normRect(d.x0, d.y0, d.x1, d.y1);
+    if (r.x2 - r.x1 >= 2 && r.y2 - r.y1 >= 2) {
+      snapshot();
+      if (S.mode === 'checkpoints') t.checkpoints.push(r);
+      else t.zones.push({ ...r, tx: Math.round((r.x1 + r.x2) / 2), ty: Math.round((r.y1 + r.y2) / 2) });
+      S.selIndex = modeList().length - 1; changed(); return;
+    }
+    S.selIndex = -1;
+  }
+  refreshPanels(); draw();
+});
+view.addEventListener('pointerleave', () => { S.mouse = null; $('stPos').textContent = '–'; $('stHover').textContent = ''; draw(); });
+view.addEventListener('wheel', (e) => {
+  if (S.mode === 'start') {
+    e.preventDefault(); snapshot();
+    S.track.start.heading = (S.track.start.heading + (e.deltaY > 0 ? 8 : 248)) & 255; changed();
+  }
+}, { passive: false });
+
+function showHover(p) {
+  const t = S.track, x = Math.floor(p.x), y = Math.floor(p.y);
+  $('stPos').textContent = 'x ' + x + '  y ' + y;
+  if (y >= 192) { $('stHover').textContent = ''; return; }
+  const ci = (y >> 3) * 40 + (x >> 3), mi = (y >> 2) * C.MAP_W + (x >> 2), pr = t.map[mi], pair = t.pairs[pr];
+  $('stHover').textContent = 'cell ' + (x >> 3) + ',' + (y >> 3) + ': char ' + t.screen[ci] + ', colour ' + (t.colour[ci] & 7) +
+    '  |  map ' + (x >> 2) + ',' + (y >> 2) + ': pair ' + pr +
+    (pair ? ' — upper: ' + describe(pair.i0, 0) + '; ground: ' + describe(pair.i1, 1) : ' (missing)');
+}
+
+/* ----------------------------------------------------------- keyboard */
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && k.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (ctrl && k.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  if (ctrl && k.toLowerCase() === 's') { e.preventDefault(); download(); return; }
+  if (ctrl) return;
+  const modes = ['chars', 'colour', 'collision', 'checkpoints', 'zones', 'alternates', 'start'];
+  if (k >= '1' && k <= '7') { setMode(modes[+k - 1]); return; }
+  if (k === '[' || k === ']') {
+    const dlt = k === ']' ? 1 : -1;
+    if (S.mode === 'chars') S.selChar = (S.selChar + dlt + C.LIMITS.chars) % C.LIMITS.chars;
+    else if (S.mode === 'colour') S.selColour = (S.selColour + dlt + 8) & 7;
+    else if (S.mode === 'collision') S.selPair = (S.selPair + dlt + S.track.pairs.length) % S.track.pairs.length;
+    else if (modeList().length) S.selIndex = (S.selIndex + dlt + modeList().length) % modeList().length;
+    refreshPanels(); draw(); return;
+  }
+  if (k === 'Escape') { S.selIndex = -1; refreshPanels(); draw(); return; }
+  const list = modeList();
+  if ((k === 'Delete' || k === 'Backspace') && S.selIndex >= 0 && list.length) {
+    snapshot(); list.splice(S.selIndex, 1); S.selIndex = Math.min(S.selIndex, list.length - 1); changed(); e.preventDefault(); return;
+  }
+  const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (arrows[k]) {
+    const [dx, dy] = arrows[k].map(v => v * (e.shiftKey ? 8 : 1));
+    if (S.mode === 'start') { snapshot(); const s = S.track.start; s.x = clamp(s.x + dx, 0, 319); s.y = clamp(s.y + dy, 0, 189); changed(); e.preventDefault(); return; }
+    if (S.selIndex < 0 || !list.length) return;
+    snapshot(); const r = list[S.selIndex];
+    if ('x1' in r) {
+      const mx = clamp(dx, -r.x1, 319 - r.x2), my = clamp(dy, -r.y1, 191 - r.y2);
+      r.x1 += mx; r.x2 += mx; r.y1 += my; r.y2 += my;
+      if ('tx' in r) { r.tx = clamp(r.tx + mx, 0, 319); r.ty = clamp(r.ty + my, 0, 191); }
+    } else { r.x = clamp(r.x + dx, 0, 319); r.y = clamp(r.y + dy, 0, 189); }
+    changed(); e.preventDefault();
+  }
+});
+
+/* ------------------------------------------------------------- panels */
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c);
+  return e;
+}
+function numberInput(value, min, max, set) {
+  return el('input', { type: 'number', value, min, max, onchange: (e) => {
+    const v = clamp(Math.round(+e.target.value || 0), min, max); snapshot(); set(v); changed();
+  } });
+}
+function colourSelect(value, set, range = 16) {
+  const s = el('select', { onchange: (e) => { snapshot(); set(+e.target.value); changed(); } });
+  for (let i = 0; i < range; i++) s.append(el('option', { value: i, textContent: i + ' ' + C.COLOUR_NAMES[i], selected: i === value }));
+  s.style.borderLeft = '14px solid ' + css(value);
+  return s;
+}
+function setMode(m) {
+  S.mode = m; S.selIndex = -1;
+  document.querySelectorAll('#tools [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  refreshPanels(); draw();
+}
+
+function refreshPanels() { refreshTrack(); refreshMode(); refreshProblems(); }
+
+function refreshTrack() {
+  const t = S.track, sec = $('secTrack'); sec.textContent = '';
+  sec.append(el('h3', { textContent: 'Track' }),
+    el('div', { class: 'row' }, el('span', { textContent: 'File name' }),
+      el('input', { type: 'text', value: S.fileName, maxLength: C.LIMITS.nameLen, size: 16, title: 'Saved as NAME.trk; on the disk the name is lower case (menu entry)',
+        oninput: (e) => { S.fileName = e.target.value.toUpperCase().replace(/[^A-Z0-9_\-]/g, ''); } })),
+    el('div', { class: 'row' }, el('span', { textContent: 'Background' }), colourSelect(t.colours[0], v => { t.colours[0] = v; }), el('span', { class: 'hint', textContent: '$D021' })),
+    el('div', { class: 'row' }, el('span', { textContent: 'Shared 1' }), colourSelect(t.colours[1], v => { t.colours[1] = v; }), el('span', { class: 'hint', textContent: '$D022' })),
+    el('div', { class: 'row' }, el('span', { textContent: 'Shared 2' }), colourSelect(t.colours[2], v => { t.colours[2] = v; }), el('span', { class: 'hint', textContent: '$D023' })),
+    el('div', { class: 'hint', textContent: 'Every cell shows the background, the two shared colours and its own colour (0–7).' }));
+}
+
+function refreshMode() {
+  const t = S.track, sec = $('secMode'); sec.textContent = '';
+  const m = S.mode;
+  if (m === 'chars' || m === 'colour') {
+    sec.append(el('h3', { textContent: m === 'chars' ? 'Characters' : 'Cell colour' }));
+    const sw = el('div', { class: 'swatches' });
+    for (let i = 0; i < 8; i++) sw.append(el('button', { class: S.selColour === i ? 'on' : '', title: i + ' ' + C.COLOUR_NAMES[i], style: 'background:' + css(i),
+      onclick: () => { S.selColour = i; refreshPanels(); draw(); } }));
+    sec.append(el('div', { class: 'row' }, el('span', { textContent: 'Own colour' }), sw));
+    if (m === 'colour') { sec.append(el('div', { class: 'hint', textContent: 'Paints only the cell colour (colour RAM): pixel pairs "11" of the character take it.' })); return; }
+    sec.append(el('div', { class: 'row' }, el('label', {}, el('input', { type: 'checkbox', checked: S.paintColour, onchange: (e) => { S.paintColour = e.target.checked; } }), 'Paint the own colour too')),
+      el('div', { class: 'row' }, el('span', { textContent: 'Character' }), el('b', { textContent: String(S.selChar) })));
+    if (!S.chars) { sec.append(el('div', { class: 'hint', textContent: 'Load chars.prg to see the characters.' })); return; }
+    const grid = el('div', { id: 'chars' });
+    for (let c = 0; c < C.LIMITS.chars; c++) {
+      const cv = el('canvas', { width: 8, height: 8, title: 'char ' + c, class: c === S.selChar ? 'sel' : '', onclick: () => { S.selChar = c; refreshPanels(); draw(); } });
+      const g = cv.getContext('2d'), img = g.createImageData(8, 8);
+      const d = new Uint8ClampedArray(320 * 8 * 4); paintCell(d, 0, 0, c, 8 | S.selColour, t.colours);
+      for (let r = 0; r < 8; r++) img.data.set(d.subarray(r * 320 * 4, r * 320 * 4 + 32), r * 32);
+      g.putImageData(img, 0, 0); grid.append(cv);
+    }
+    sec.append(grid, el('div', { class: 'hint', textContent: 'The 192 characters are shared by every track (chars.prg); this editor changes which character each cell uses, not the characters.' }));
+    return;
+  }
+  if (m === 'collision') {
+    const L = S.collLayer, counts = new Array(t.pairs.length).fill(0);
+    for (const v of t.map) if (v < counts.length) counts[v]++;
+    sec.append(el('h3', { textContent: 'Collision pairs (' + t.pairs.length + '/' + C.LIMITS.pairs + ')' }));
+    const list = el('div', { class: 'list' });
+    t.pairs.forEach((p, i) => {
+      const c = infoColour(L ? p.i1 : p.i0, L);
+      list.append(el('div', { class: i === S.selPair ? 'sel' : '', onclick: () => { S.selPair = i; refreshPanels(); },
+        title: 'upper: ' + describe(p.i0, 0) + '\nground: ' + describe(p.i1, 1) },
+        el('span', { class: 'sw', style: 'background:rgba(' + c.slice(0, 3).join(',') + ',' + (c[3] / 255 + .15) + ')' }),
+        i + ': ' + hex2(p.i0) + ' ' + hex2(p.i1) + ' — ' + describe(L ? p.i1 : p.i0, L) + ' (' + counts[i] + ')'));
+    });
+    sec.append(list);
+    const p = t.pairs[S.selPair];
+    if (p) {
+      const setBit = (key, bit, on) => { snapshot(); p[key] = on ? p[key] | bit : p[key] & ~bit; changed(); };
+      const box = (key, bit, text) => el('label', {}, el('input', { type: 'checkbox', checked: !!(p[key] & bit), onchange: (e) => setBit(key, bit, e.target.checked) }), text);
+      const cls = (key) => { const s = el('select', { onchange: (e) => { snapshot(); p[key] = (p[key] & 0xf0) | +e.target.value; changed(); } });
+        C.CLASSES.slice(0, 12).forEach((n, i) => s.append(el('option', { value: i, textContent: i + ' ' + n, selected: (p[key] & 15) === i }))); return s; };
+      sec.append(el('div', { class: 'row' }, el('span', { textContent: 'Pair ' + S.selPair }), el('span', { class: 'hint', textContent: 'used by ' + counts[S.selPair] + ' map cells' })),
+        el('div', { class: 'bits' },
+          el('b', { textContent: 'Upper' }), el('div', {}, box('i0', C.WALL, 'wall'), box('i0', C.L0_TOGROUND, 'drop to ground'), box('i0', C.L0_FINISH, 'finish')),
+          el('span'), cls('i0'),
+          el('b', { textContent: 'Ground' }), el('div', {}, box('i1', C.WALL, 'wall'), box('i1', C.L1_TODECK, 'climb to deck'), box('i1', C.L1_HIDDEN, 'hidden')),
+          el('span'), cls('i1')),
+        el('div', { class: 'hint', textContent: 'Editing a pair changes every map cell that uses it. A car on the upper layer (bridge deck) reads "Upper"; a car on the ground reads "Ground".' }));
+    }
+    const preset = el('select', {}, el('option', { value: '', textContent: 'Add pair from preset…' }),
+      PRESETS.map(([n, a, b], i) => el('option', { value: i, textContent: n + ' (' + hex2(a) + ' ' + hex2(b) + ')' })));
+    preset.addEventListener('change', () => {
+      if (preset.value === '') return;
+      const [, a, b] = PRESETS[+preset.value];
+      const have = t.pairs.findIndex(q => q.i0 === a && q.i1 === b);
+      if (have >= 0) { S.selPair = have; msg('That pair is already ' + have + '.'); }
+      else if (t.pairs.length >= C.LIMITS.pairs) msg('The table is full (' + C.LIMITS.pairs + ' pairs).', 'error');
+      else { snapshot(); t.pairs.push({ i0: a, i1: b }); S.selPair = t.pairs.length - 1; }
+      changed();
+    });
+    sec.append(el('div', { class: 'row' }, preset),
+      el('div', { class: 'row' },
+        el('button', { textContent: 'Duplicate pair', disabled: t.pairs.length >= C.LIMITS.pairs, onclick: () => { snapshot(); t.pairs.push({ ...t.pairs[S.selPair] }); S.selPair = t.pairs.length - 1; changed(); } }),
+        el('button', { textContent: 'Tidy table', title: 'Merge identical pairs, drop pairs no cell uses, renumber the map', onclick: () => {
+          const old = t.pairs.length, pairs = [], remap = [];
+          t.pairs.forEach((p, i) => {
+            if (!counts[i]) { remap[i] = -1; return; }
+            let j = pairs.findIndex(q => q.i0 === p.i0 && q.i1 === p.i1);
+            if (j < 0) { j = pairs.length; pairs.push({ ...p }); }
+            remap[i] = j;
+          });
+          if (pairs.length === old) { msg('The table is already tidy.'); return; }
+          snapshot(); t.pairs = pairs;
+          for (let i = 0; i < t.map.length; i++) if (t.map[i] < old) t.map[i] = remap[t.map[i]];
+          S.selPair = Math.max(0, remap[S.selPair]); msg('Pairs: ' + old + ' → ' + pairs.length + '.'); changed();
+        } })),
+      el('div', { class: 'hint', textContent: 'Collision cells are 4×4 px (80×48). Alt+click or right-click picks the pair under the cursor.' }));
+    return;
+  }
+  if (m === 'checkpoints' || m === 'zones' || m === 'alternates') {
+    const list = modeList(), isZone = m === 'zones', isAlt = m === 'alternates';
+    const limit = isZone ? C.LIMITS.zones : isAlt ? C.LIMITS.alternates : C.LIMITS.checkpoints;
+    sec.append(el('h3', { textContent: (isZone ? 'AI zones' : isAlt ? 'AI recovery points' : 'Checkpoints') + ' (' + list.length + '/' + limit + ')' }));
+    const box = el('div', { class: 'list' });
+    list.forEach((r, i) => box.append(el('div', { class: i === S.selIndex ? 'sel' : '', onclick: () => { S.selIndex = i; refreshPanels(); draw(); },
+      textContent: (i + 1) + ': ' + (isAlt ? r.x + ', ' + r.y : r.x1 + ',' + r.y1 + ' – ' + r.x2 + ',' + r.y2 + (isZone ? '  → ' + r.tx + ',' + r.ty : '')) })));
+    sec.append(box);
+    const r = list[S.selIndex];
+    if (r) {
+      const f = (key, max) => numberInput(r[key], 0, max, v => { r[key] = v; });
+      if (isAlt) sec.append(el('div', { class: 'row' }, el('span', { textContent: 'Point' }), 'x', f('x', 319), 'y', f('y', 189)));
+      else {
+        sec.append(el('div', { class: 'row' }, el('span', { textContent: 'Corner 1' }), 'x', f('x1', 319), 'y', f('y1', 191)),
+          el('div', { class: 'row' }, el('span', { textContent: 'Corner 2' }), 'x', f('x2', 319), 'y', f('y2', 191)));
+        if (isZone) sec.append(el('div', { class: 'row' }, el('span', { textContent: 'Target' }), 'x', f('tx', 319), 'y', f('ty', 191)));
+      }
+      const move = (dlt) => { const j = S.selIndex + dlt; if (j < 0 || j >= list.length) return; snapshot(); [list[S.selIndex], list[j]] = [list[j], list[S.selIndex]]; S.selIndex = j; changed(); };
+      sec.append(el('div', { class: 'row' },
+        el('button', { textContent: '↑ Earlier', onclick: () => move(-1) }), el('button', { textContent: '↓ Later', onclick: () => move(1) }),
+        el('button', { textContent: 'Delete', onclick: () => { snapshot(); list.splice(S.selIndex, 1); S.selIndex = Math.min(S.selIndex, list.length - 1); changed(); } })));
+    }
+    sec.append(el('div', { class: 'hint', textContent: isAlt ? 'Click to add a point, drag to move. A stuck computer car backs off toward the nearest point.'
+      : isZone ? 'Drag to draw a zone (Shift: draw over others). A computer car steers to the target of its current zone and moves on when it enters the zone. The pink arrows are the route.'
+      : 'Drag to draw a checkpoint (Shift: draw over others). Cars must pass every checkpoint in order, then the finish line. The game tests x in 2 px steps.' }));
+    return;
+  }
+  if (m === 'start') {
+    const s = t.start, deg = Math.round(s.heading * 360 / 256);
+    sec.append(el('h3', { textContent: 'Start' }),
+      el('div', { class: 'row' }, el('span', { textContent: 'Position' }), 'x', numberInput(s.x, 0, 319, v => { s.x = v; }), 'y', numberInput(s.y, 0, 189, v => { s.y = v; })),
+      el('div', { class: 'row' }, el('span', { textContent: 'Heading' }), numberInput(s.heading, 0, 255, v => { s.heading = v; }), el('span', { class: 'hint', textContent: deg + '° (0 east, 64 south)' })),
+      el('div', { class: 'row' }, el('span', { textContent: 'Layer' }),
+        el('select', { onchange: (e) => { snapshot(); s.layer = +e.target.value; changed(); } },
+          el('option', { value: 1, textContent: '1 ground', selected: s.layer === 1 }), el('option', { value: 0, textContent: '0 upper (bridge deck)', selected: s.layer === 0 }))),
+      el('div', { class: 'hint', textContent: 'Click to place, mouse wheel turns (1/32 turn), arrows nudge. The four cars are drawn where car_start() puts them.' }));
+  }
+}
+
+function refreshProblems() {
+  const sec = $('secProblems'); sec.textContent = '';
+  const bytes = C.buildTrack(S.track), probs = C.validate(S.track, bytes.length, S.baseSize);
+  const box = el('div', { class: 'problems' });
+  if (!probs.some(p => p[0] !== 'info')) box.append(el('div', { class: 'ok', textContent: 'No problems found.' }));
+  for (const [kind, text] of probs) box.append(el('div', { class: kind === 'info' ? 'hint' : kind, textContent: (kind === 'error' ? '✖ ' : kind === 'warn' ? '⚠ ' : '') + text }));
+  sec.append(el('h3', { textContent: 'Check' }), box,
+    el('div', { class: 'hint', textContent: 'Put the download in slide64/tracks64/ and run make: the disk build uses it instead of the converted track (make tracks does not touch tracks64/). The disk is full, so a bigger track can push the last tracks in tracks.txt off it.' }));
+}
+
+/* ---------------------------------------------------------------- wiring */
+document.querySelectorAll('#tools [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelectorAll('#tools [data-layer]').forEach(b => b.addEventListener('change', () => { S.layers[b.dataset.layer] = b.checked; S.screenDirty = true; draw(); }));
+$('collLayer').addEventListener('change', (e) => { S.collLayer = +e.target.value; S.screenDirty = true; refreshPanels(); draw(); });
+$('brush').addEventListener('change', (e) => { S.brush = +e.target.value; draw(); });
+$('zoom').addEventListener('change', (e) => { S.zoom = +e.target.value; draw(); });
+$('snap').addEventListener('change', (e) => { S.snap = +e.target.value; });
+$('bNew').addEventListener('click', () => {
+  if (S.dirty && !confirm('Discard the changes to the current track?')) return;
+  S.track = C.newTrack(); S.fileName = 'NEWTRACK'; S.baseSize = 0; S.undo = []; S.redo = []; S.dirty = false; afterLoad();
+});
+$('bOpen').addEventListener('click', () => $('fTrack').click());
+$('bChars').addEventListener('click', () => $('fChars').click());
+$('bSprites').addEventListener('click', () => $('fSprites').click());
+$('bGame').addEventListener('click', () => $('fGame').click());
+$('fGame').addEventListener('change', (e) => { for (const f of e.target.files) routeFile(f); e.target.value = ''; });
+for (const id of ['fTrack', 'fChars', 'fSprites']) $(id).addEventListener('change', (e) => { const f = e.target.files[0]; if (f) routeFile(f); e.target.value = ''; });
+$('trackList').addEventListener('change', (e) => { const n = e.target.value; e.target.value = ''; if (n) openFromDir(n); });
+$('bSave').addEventListener('click', download);
+$('bUndo').addEventListener('click', undo);
+$('bRedo').addEventListener('click', redo);
+let dragDepth = 0;
+document.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('drop').style.display = 'flex'; });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('drop').style.display = 'none'; } });
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; $('drop').style.display = 'none'; for (const f of e.dataTransfer.files) routeFile(f); });
+window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+setMode('chars');
+autoLoad();
+</script>
+</body>
+</html>
